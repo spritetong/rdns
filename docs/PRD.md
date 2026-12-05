@@ -248,7 +248,7 @@ tasks:
 | **DNS Resolver** | `hickory-resolver = { version = "0.26.2", features = ["tokio"] }` | Pure Rust authoritative DNS resolver supporting UDP/TCP queries against system/custom servers |
 | **HTTP Engine** | `reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "socks"] }` | Memory-safe `rustls` stack, static binary distribution, platform root CA trust, and SOCKS5 proxy support |
 | **CLI Parser** | `clap = { version = "4", features = ["derive", "env"] }` | Strongly typed command line parser supporting `--config`, `--once`, `--dry-run`, `--worker-threads`, `--state`, `--write-state/--no-state`, `-l/--log-level`, etc. |
-| **Config & Env** | `serde`, `serde_yaml`, `shellexpand` | Strongly typed deserialization with precise error line numbers and `${ENV_NAME}` expansion |
+| **Config & Env** | `serde`, `serde_yaml` | Strongly typed deserialization with precise error line numbers and `${ENV_NAME}` expansion |
 | **Interface Probing** | `ifaddrsx = "0.4.1"` | High-performance cross-platform adapter enumeration, RFC 4291 EUI-64 SLAAC, RFC 4941 privacy filtering, and CGNAT detection |
 | **Text & Regex** | `regex` | Response assertions and template URL parsing |
 | **Tracing** | `tracing`, `tracing-subscriber` | Structured asynchronous telemetry and log level filtering |

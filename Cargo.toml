@@ -1,6 +1,6 @@
 [package]
 name = "rdns"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2024"
 authors = ["Sprite Tong <spritetong@gmail.com>"]
 license = "MPL-2.0"
@@ -20,19 +20,28 @@ strip = true
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 parking_lot = "0.13"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "socks"] }
+reqwest = { version = "0.13", default-features = false, features = [
+    "rustls",
+    "json",
+    "socks",
+] }
 rustls-native-certs = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_yaml = "0.9"
 serde_json = "1"
-shellexpand = "3"
 regex = "1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 async-trait = "0.1"
-hickory-resolver = { version = "0.26", features = ["tokio", "system-config", "tls-aws-lc-rs", "https-aws-lc-rs", "webpki-roots"] }
+hickory-resolver = { version = "0.26", features = [
+    "tokio",
+    "system-config",
+    "tls-aws-lc-rs",
+    "https-aws-lc-rs",
+    "webpki-roots",
+] }
 url = "2"
 ifaddrsx = "0.5"
 netwatcher = { version = "0.8", features = ["tokio"] }
