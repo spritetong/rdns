@@ -157,9 +157,10 @@ tasks:
     provider: "cloudflare"      # Built-in dual-stack Cloudflare preset
     args:
       token: "${CF_API_TOKEN}"  # Supports environment variable expansion
-      zone_id: "<your_zone_id>"
-      record_id_v4: "<record_id_v4>"
-      record_id_v6: "<record_id_v6>"
+      # zone_id, record_id_v4, and record_id_v6 are optional (auto-queried if omitted)
+      # zone_id: "<your_zone_id>"
+      # record_id_v4: "<record_id_v4>"
+      # record_id_v6: "<record_id_v6>"
 ```
 
 ---
@@ -255,7 +256,7 @@ tasks:
 
 | Provider Name | Stack | Description | Required `args` |
 | :--- | :--- | :--- | :--- |
-| `cloudflare` | Adaptive (Dual/v4/v6) | Cloudflare DNS API v4 (adaptive batch update) | `token`, `zone_id` (`record_id_v4` if v4 active, `record_id_v6` if v6 active) |
+| `cloudflare` | Adaptive (Dual/v4/v6) | Cloudflare DNS API v4 (adaptive batch update) | `token` (optional: `zone_id`, `record_id_v4`, `record_id_v6` — auto-queried if omitted) |
 | `dynu` | Adaptive (Dual/v4/v6) | Dynu Systems DDNS API (auto adapts; fallback `&myipv6=no`) | `password` (optional: `username`, `group`) |
 | `dynv6` | Adaptive (Dual/v4/v6) | dynv6 Free Dynamic DNS API (auto adapts) | `token` |
 | `duckdns` | Adaptive (Dual/v4/v6) | DuckDNS API (auto adapts) | `token` |
@@ -265,7 +266,9 @@ tasks:
 #### Cloudflare
 
 > [!TIP]
-> **Cloudflare Helper Script**: If you don't know your `zone_id` or `record_id`, use the helper script [`scripts/cf_lookup.py`](scripts/cf_lookup.py) (uses Python standard library only) to automatically discover your Zone ID and DNS Record IDs, and generate ready-to-use YAML task configurations:
+> **Automatic ID Discovery**: When `zone_id`, `record_id_v4`, or `record_id_v6` are omitted from `args`, `rdns` automatically queries them from the Cloudflare API v4 before updating (and caches them in memory, invalidating on failure). Ensure your API token has `Zone:Read` and `DNS:Read` permissions in addition to `DNS:Edit`.
+>
+> You can also use [`scripts/cf_lookup.py`](scripts/cf_lookup.py) (Python standard library only) to inspect Zone/Record IDs manually:
 >
 > ```bash
 > python scripts/cf_lookup.py -d sub.example.com
@@ -281,16 +284,16 @@ The `cloudflare` provider uses the atomic batch update API (`/dns_records/batch`
 
 ```yaml
 tasks:
-  # Dual-stack atomic batch update
+  # Dual-stack atomic batch update (zone_id & record_id_* auto-queried if omitted)
   - name: "cf-dualstack"
     interface: "Local"
     domain: "sub.example.com"
     provider: "cloudflare" # Aliases: "cf", "cf-dualstack", "cloudflare-dualstack"
     args:
       token: "${CF_API_TOKEN}"
-      zone_id: "${CF_ZONE_ID}"
-      record_id_v4: "${CF_RECORD_ID_V4}"
-      record_id_v6: "${CF_RECORD_ID_V6}"
+      # zone_id: "${CF_ZONE_ID}"           # Optional: auto-queried if omitted
+      # record_id_v4: "${CF_RECORD_ID_V4}" # Optional: auto-queried if IPv4 is active
+      # record_id_v6: "${CF_RECORD_ID_V6}" # Optional: auto-queried if IPv6 is active
 
   # IPv4-only update on a dual-stack interface
   - name: "cf-v4-only"
