@@ -4,7 +4,11 @@
 
 //! Predefined DDNS provider templates and registry.
 
+pub mod cloudflare;
+pub mod plugin;
+
 use crate::config::RequestConfig;
+pub use plugin::{ProviderPlugin, ProviderPluginContext};
 
 /// Definition of a predefined DDNS service provider.
 #[derive(Debug, Clone)]
@@ -23,6 +27,7 @@ pub struct Provider {
     pub default_success_regex: Option<&'static str>,
     pub default_success_contains: &'static [&'static str],
     pub example_yaml: &'static str,
+    pub plugin: Option<&'static dyn ProviderPlugin>,
 }
 
 impl Provider {
@@ -74,6 +79,7 @@ pub static PROVIDERS: &[Provider] = &[
       password: "${DYNU_PASSWORD}"
       # username: "your_username"  # Optional: account username
       # group: "your_group"          # Optional: group name to update a collection of hostnames"#,
+        plugin: None,
     },
     Provider {
         name: "dynv6",
@@ -94,6 +100,7 @@ pub static PROVIDERS: &[Provider] = &[
     domain: "yourname.dynv6.net"
     args:
       token: "${DYNV6_TOKEN}""#,
+        plugin: None,
     },
     Provider {
         name: "duckdns",
@@ -114,6 +121,7 @@ pub static PROVIDERS: &[Provider] = &[
     domain: "yourdomain"
     args:
       token: "${DUCKDNS_TOKEN}""#,
+        plugin: None,
     },
     Provider {
         name: "he",
@@ -134,6 +142,7 @@ pub static PROVIDERS: &[Provider] = &[
     domain: "yourname.dyn.he.net"
     args:
       password: "${HE_PASSWORD}""#,
+        plugin: None,
     },
     Provider {
         name: "noip",
@@ -155,6 +164,7 @@ pub static PROVIDERS: &[Provider] = &[
     args:
       username: "${NOIP_USER}"
       password: "${NOIP_PASSWORD}""#,
+        plugin: None,
     },
     Provider {
         name: "cloudflare",
@@ -162,8 +172,8 @@ pub static PROVIDERS: &[Provider] = &[
         description: "Cloudflare DNS API v4 (Adaptive Dual-stack / IPv4 / IPv6 batch update)",
         website: "https://dash.cloudflare.com",
         requires_domain: true,
-        required_args: &["token", "zone_id"],
-        optional_args: &["record_id_v4", "record_id_v6"],
+        required_args: &["token"],
+        optional_args: &["zone_id", "record_id_v4", "record_id_v6"],
         default_method: "POST",
         default_url: "https://api.cloudflare.com/client/v4/zones/{{zone_id}}/dns_records/batch",
         default_headers: &[
@@ -180,9 +190,10 @@ pub static PROVIDERS: &[Provider] = &[
     domain: "sub.example.com"
     args:
       token: "${CF_API_TOKEN}"
-      zone_id: "${CF_ZONE_ID}"
-      record_id_v4: "${CF_RECORD_ID_V4}" # Required if IPv4 is active
-      record_id_v6: "${CF_RECORD_ID_V6}" # Required if IPv6 is active"#,
+      # zone_id: "${CF_ZONE_ID}"           # Optional: auto-queried before update if omitted
+      # record_id_v4: "${CF_RECORD_ID_V4}" # Optional: auto-queried if IPv4 is active
+      # record_id_v6: "${CF_RECORD_ID_V6}" # Optional: auto-queried if IPv6 is active"#,
+        plugin: Some(&cloudflare::CLOUDFLARE_PLUGIN),
     },
 ];
 
@@ -367,8 +378,12 @@ mod tests {
         assert!(cf.aliases.contains(&"cf"));
         assert!(cf.aliases.contains(&"cloudflare-dualstack"));
         assert!(cf.requires_domain);
-        assert_eq!(cf.required_args, &["token", "zone_id"]);
-        assert_eq!(cf.optional_args, &["record_id_v4", "record_id_v6"]);
+        assert_eq!(cf.required_args, &["token"]);
+        assert_eq!(
+            cf.optional_args,
+            &["zone_id", "record_id_v4", "record_id_v6"]
+        );
+        assert!(cf.plugin.is_some());
         assert_eq!(cf.default_method, "POST");
 
         let req = cf.default_request();

@@ -24,6 +24,9 @@ pub enum RdnsError {
     #[error("Response verification assertion failed: {0}")]
     Assertion(String),
 
+    #[error("Provider plugin error: {0}")]
+    ProviderPlugin(String),
+
     #[error("Persistence I/O error: {0}")]
     Persistence(#[from] std::io::Error),
 

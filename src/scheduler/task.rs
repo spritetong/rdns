@@ -88,6 +88,7 @@ pub struct TaskExecutor {
     config: TaskConfig,
     ctx: TaskContext,
     heartbeat_state: Mutex<HeartbeatState>,
+    resolved_args: Mutex<std::collections::HashMap<String, Option<String>>>,
 }
 
 impl TaskExecutor {
@@ -96,6 +97,7 @@ impl TaskExecutor {
             config,
             ctx,
             heartbeat_state: Mutex::new(HeartbeatState::default()),
+            resolved_args: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -269,15 +271,7 @@ impl TaskExecutor {
             return TaskRunOutcome::default();
         }
 
-        // 2. Build Template Context
-        let ctx = TemplateContext {
-            ipv4: v4_str.as_deref(),
-            ipv6: v6_str.as_deref(),
-            domain: self.config.domain.as_deref(),
-            timestamp: Some(now),
-            args: Some(&self.config.args),
-        };
-
+        // 2. Resolve request config and run provider plugin (if any) before templating
         let req_cfg = match self.config.request.as_ref() {
             Some(r) => r,
             None => {
@@ -293,14 +287,75 @@ impl TaskExecutor {
             }
         };
 
-        // 3. Execute HTTP Webhook
-        match self
-            .ctx
-            .engine
-            .executor()
-            .execute(task_name, req_cfg, &ctx, self.ctx.dry_run)
-            .await
+        let mut effective_args = self.config.args.clone();
         {
+            let cached_args = self.resolved_args.lock();
+            for (k, v) in cached_args.iter() {
+                let user_has_value = effective_args
+                    .get(k)
+                    .and_then(|val| val.as_deref())
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if !user_has_value {
+                    effective_args.insert(k.clone(), v.clone());
+                }
+            }
+        }
+
+        let plugin = self
+            .config
+            .provider
+            .as_deref()
+            .and_then(crate::provider::get_provider)
+            .and_then(|p| p.plugin);
+
+        let exec_result: Result<(), RdnsError> = async {
+            if let Some(plugin) = plugin {
+                let http_client = self.ctx.engine.executor().resolve_client(task_name, req_cfg)?;
+                let plugin_ctx = crate::provider::ProviderPluginContext {
+                    task_name,
+                    domain: self.config.domain.as_deref(),
+                    ipv4: v4_str.as_deref(),
+                    ipv6: v6_str.as_deref(),
+                    http_client: &http_client,
+                    dry_run: self.ctx.dry_run,
+                };
+                plugin.prepare_args(&plugin_ctx, &mut effective_args).await?;
+
+                // Cache any newly resolved arguments that were absent/empty in user config
+                let mut cached_args = self.resolved_args.lock();
+                for (k, v) in &effective_args {
+                    let user_has_value = self
+                        .config
+                        .args
+                        .get(k)
+                        .and_then(|val| val.as_deref())
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false);
+                    if !user_has_value && v.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+                        cached_args.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+
+            let ctx = TemplateContext {
+                ipv4: v4_str.as_deref(),
+                ipv6: v6_str.as_deref(),
+                domain: self.config.domain.as_deref(),
+                timestamp: Some(now),
+                args: Some(&effective_args),
+            };
+
+            self.ctx
+                .engine
+                .executor()
+                .execute(task_name, req_cfg, &ctx, self.ctx.dry_run)
+                .await
+        }
+        .await;
+
+        // 3. Handle Execution Outcome
+        match exec_result {
             Ok(()) => {
                 {
                     let mut hb = self.heartbeat_state.lock();
@@ -360,6 +415,8 @@ impl TaskExecutor {
                 }
             }
             Err(e) => {
+                // Invalidate auto-resolved plugin args on failure so stale IDs are re-queried next run
+                self.resolved_args.lock().clear();
                 let err_msg = e.to_string();
                 tracing::error!(
                     "[{}] Updating IP at DDNS provider failed: {}",

@@ -46,6 +46,32 @@ impl RequestExecutor {
         &self.default_client
     }
 
+    /// Resolve the effective HTTP client for a task request (respecting proxy, TLS, and CA certs).
+    pub fn resolve_client(
+        &self,
+        task_name: &str,
+        req_cfg: &RequestConfig,
+    ) -> Result<reqwest::Client, RdnsError> {
+        let effective_proxy = req_cfg.proxy.as_deref().or(self.default_proxy.as_deref());
+        let effective_cacerts = req_cfg
+            .cacerts
+            .as_deref()
+            .or(self.default_cacerts.as_deref());
+        let is_default_proxy = effective_proxy == self.default_proxy.as_deref();
+        let is_default_cacerts = effective_cacerts == self.default_cacerts.as_deref();
+
+        if !req_cfg.tls_insecure() && is_default_proxy && is_default_cacerts {
+            Ok(self.default_client.clone())
+        } else {
+            self.get_or_create_custom_client(
+                task_name,
+                effective_proxy,
+                req_cfg.tls_insecure(),
+                effective_cacerts,
+            )
+        }
+    }
+
     fn get_or_create_custom_client(
         &self,
         task_name: &str,
@@ -161,18 +187,7 @@ impl RequestExecutor {
         }
 
         // 5. Select appropriate HTTP client (cached by proxy/tls_insecure/cacerts config)
-        let is_default_proxy = effective_proxy == self.default_proxy.as_deref();
-        let is_default_cacerts = effective_cacerts == self.default_cacerts.as_deref();
-        let client = if !req_cfg.tls_insecure() && is_default_proxy && is_default_cacerts {
-            self.default_client.clone()
-        } else {
-            self.get_or_create_custom_client(
-                task_name,
-                effective_proxy,
-                req_cfg.tls_insecure(),
-                effective_cacerts,
-            )?
-        };
+        let client = self.resolve_client(task_name, req_cfg)?;
 
         // 6. Execute Live Request
         let method = Method::from_str(&req_cfg.method().to_uppercase()).map_err(|e| {

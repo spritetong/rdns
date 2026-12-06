@@ -305,49 +305,6 @@ pub fn validate_config(config: &mut Config) -> Result<(), ConfigError> {
                         ),
                     });
                 }
-
-                let has_custom_body = task
-                    .request
-                    .as_ref()
-                    .and_then(|r| r.body.as_ref())
-                    .is_some();
-                if !has_custom_body {
-                    if v4_active {
-                        let has_v4_rec = task
-                            .args
-                            .get("record_id_v4")
-                            .and_then(|v| v.as_ref())
-                            .map(|s| !s.trim().is_empty())
-                            .unwrap_or(false);
-                        if !has_v4_rec {
-                            return Err(ConfigError::Validation {
-                                field: format!("tasks[{}].args.record_id_v4", task.name),
-                                message: format!(
-                                    "Provider 'cloudflare' requires parameter 'record_id_v4' in task '{}' args when IPv4 is active",
-                                    task.name
-                                ),
-                            });
-                        }
-                    }
-
-                    if v6_active {
-                        let has_v6_rec = task
-                            .args
-                            .get("record_id_v6")
-                            .and_then(|v| v.as_ref())
-                            .map(|s| !s.trim().is_empty())
-                            .unwrap_or(false);
-                        if !has_v6_rec {
-                            return Err(ConfigError::Validation {
-                                field: format!("tasks[{}].args.record_id_v6", task.name),
-                                message: format!(
-                                    "Provider 'cloudflare' requires parameter 'record_id_v6' in task '{}' args when IPv6 is active",
-                                    task.name
-                                ),
-                            });
-                        }
-                    }
-                }
             }
 
             // Populate default request template, merging user request overrides if present
@@ -1144,31 +1101,13 @@ mod tests {
             }],
         };
 
-        // 1. Dual-stack missing record_id_v4
+        // 1. Dual-stack with only token (zone_id and record_id_* auto-queried at runtime) succeeds
         let mut args1 = std::collections::HashMap::new();
         args1.insert("token".to_string(), Some("cf_tok".to_string()));
-        args1.insert("zone_id".to_string(), Some("cf_zone".to_string()));
-        args1.insert("record_id_v6".to_string(), Some("v6_rec".to_string()));
         let mut cfg1 = make_cf_config(args1);
-        let err1 = validate_config(&mut cfg1).unwrap_err();
-        assert!(
-            err1.to_string()
-                .contains("requires parameter 'record_id_v4'")
-        );
+        assert!(validate_config(&mut cfg1).is_ok());
 
-        // 2. Dual-stack missing record_id_v6
-        let mut args2 = std::collections::HashMap::new();
-        args2.insert("token".to_string(), Some("cf_tok".to_string()));
-        args2.insert("zone_id".to_string(), Some("cf_zone".to_string()));
-        args2.insert("record_id_v4".to_string(), Some("v4_rec".to_string()));
-        let mut cfg2 = make_cf_config(args2);
-        let err2 = validate_config(&mut cfg2).unwrap_err();
-        assert!(
-            err2.to_string()
-                .contains("requires parameter 'record_id_v6'")
-        );
-
-        // 3. Dual-stack with both succeeds
+        // 2. Dual-stack with explicit IDs succeeds
         let mut args3 = std::collections::HashMap::new();
         args3.insert("token".to_string(), Some("cf_tok".to_string()));
         args3.insert("zone_id".to_string(), Some("cf_zone".to_string()));
@@ -1177,25 +1116,21 @@ mod tests {
         let mut cfg3 = make_cf_config(args3);
         assert!(validate_config(&mut cfg3).is_ok());
 
-        // 4. IPv4-only (ipv6 suppressed via null): requires only record_id_v4
+        // 3. IPv4-only (ipv6 suppressed via null) succeeds without record_id_v6
         let mut args4 = std::collections::HashMap::new();
         args4.insert("token".to_string(), Some("cf_tok".to_string()));
-        args4.insert("zone_id".to_string(), Some("cf_zone".to_string()));
-        args4.insert("record_id_v4".to_string(), Some("v4_rec".to_string()));
         args4.insert("ipv6".to_string(), None); // Suppress IPv6
         let mut cfg4 = make_cf_config(args4);
         assert!(validate_config(&mut cfg4).is_ok());
 
-        // 5. IPv6-only (ipv4 suppressed via null): requires only record_id_v6
+        // 4. IPv6-only (ipv4 suppressed via null) succeeds without record_id_v4
         let mut args5 = std::collections::HashMap::new();
         args5.insert("token".to_string(), Some("cf_tok".to_string()));
-        args5.insert("zone_id".to_string(), Some("cf_zone".to_string()));
-        args5.insert("record_id_v6".to_string(), Some("v6_rec".to_string()));
         args5.insert("ipv4".to_string(), None); // Suppress IPv4
         let mut cfg5 = make_cf_config(args5);
         assert!(validate_config(&mut cfg5).is_ok());
 
-        // 6. Both suppressed fails
+        // 5. Both suppressed fails
         let mut args6 = std::collections::HashMap::new();
         args6.insert("token".to_string(), Some("cf_tok".to_string()));
         args6.insert("zone_id".to_string(), Some("cf_zone".to_string()));
