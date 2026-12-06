@@ -311,7 +311,11 @@ impl TaskExecutor {
 
         let exec_result: Result<(), RdnsError> = async {
             if let Some(plugin) = plugin {
-                let http_client = self.ctx.engine.executor().resolve_client(task_name, req_cfg)?;
+                let http_client = self
+                    .ctx
+                    .engine
+                    .executor()
+                    .resolve_client(task_name, req_cfg)?;
                 let plugin_ctx = crate::provider::ProviderPluginContext {
                     task_name,
                     domain: self.config.domain.as_deref(),
@@ -320,7 +324,9 @@ impl TaskExecutor {
                     http_client: &http_client,
                     dry_run: self.ctx.dry_run,
                 };
-                plugin.prepare_args(&plugin_ctx, &mut effective_args).await?;
+                plugin
+                    .prepare_args(&plugin_ctx, &mut effective_args)
+                    .await?;
 
                 // Cache any newly resolved arguments that were absent/empty in user config
                 let mut cached_args = self.resolved_args.lock();

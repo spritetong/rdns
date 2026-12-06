@@ -63,10 +63,7 @@ struct CfDnsRecord {
     record_type: String,
 }
 
-fn get_non_empty_arg<'a>(
-    args: &'a HashMap<String, Option<String>>,
-    key: &str,
-) -> Option<&'a str> {
+fn get_non_empty_arg<'a>(args: &'a HashMap<String, Option<String>>, key: &str) -> Option<&'a str> {
     args.get(key)
         .and_then(|v| v.as_deref())
         .map(str::trim)
@@ -98,11 +95,10 @@ async fn cf_get_json<T: serde::de::DeserializeOwned>(
     token: &str,
     query: &[(&str, String)],
 ) -> Result<CfApiResponse<T>, RdnsError> {
-    let parsed_url = url::Url::parse_with_params(
-        url,
-        query.iter().map(|(k, v)| (*k, v.as_str())),
-    )
-    .map_err(|e| RdnsError::ProviderPlugin(format!("Invalid Cloudflare API URL '{}': {}", url, e)))?;
+    let parsed_url = url::Url::parse_with_params(url, query.iter().map(|(k, v)| (*k, v.as_str())))
+        .map_err(|e| {
+            RdnsError::ProviderPlugin(format!("Invalid Cloudflare API URL '{}': {}", url, e))
+        })?;
 
     let resp = client
         .get(parsed_url)
@@ -170,10 +166,7 @@ async fn fetch_all_zones(
         let batch_empty = batch.is_empty();
         zones.extend(batch);
 
-        let total_pages = resp
-            .result_info
-            .and_then(|ri| ri.total_pages)
-            .unwrap_or(1);
+        let total_pages = resp.result_info.and_then(|ri| ri.total_pages).unwrap_or(1);
         if page >= total_pages || batch_empty {
             break;
         }
@@ -232,10 +225,7 @@ async fn fetch_domain_dns_records(
         let batch_empty = batch.is_empty();
         records.extend(batch);
 
-        let total_pages = resp
-            .result_info
-            .and_then(|ri| ri.total_pages)
-            .unwrap_or(1);
+        let total_pages = resp.result_info.and_then(|ri| ri.total_pages).unwrap_or(1);
         if page >= total_pages || batch_empty {
             break;
         }
@@ -256,8 +246,7 @@ fn select_single_record_id<'a>(
     let matches: Vec<&str> = records
         .iter()
         .filter(|r| {
-            r.record_type.eq_ignore_ascii_case(record_type)
-                && normalize_domain(&r.name) == target
+            r.record_type.eq_ignore_ascii_case(record_type) && normalize_domain(&r.name) == target
         })
         .map(|r| r.id.as_str())
         .collect();
@@ -488,7 +477,10 @@ mod tests {
         args.insert("record_id_v6".to_string(), Some("r6".to_string()));
 
         // Should succeed without making any network call
-        CLOUDFLARE_PLUGIN.prepare_args(&ctx, &mut args).await.unwrap();
+        CLOUDFLARE_PLUGIN
+            .prepare_args(&ctx, &mut args)
+            .await
+            .unwrap();
         assert_eq!(args.get("zone_id").and_then(|v| v.as_deref()), Some("z1"));
     }
 
@@ -499,7 +491,8 @@ mod tests {
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let base_url: &'static str = Box::leak(format!("http://{}/client/v4", addr).into_boxed_str());
+        let base_url: &'static str =
+            Box::leak(format!("http://{}/client/v4", addr).into_boxed_str());
 
         let server = tokio::spawn(async move {
             for _ in 0..2 {
